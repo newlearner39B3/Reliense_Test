@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+.mcp.json
+node_modules/
+frontend/dist/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+/package-lock.json

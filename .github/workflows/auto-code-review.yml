@@ -1,0 +1,58 @@
+name: Automated Code Review
+
+on:
+  push:
+    branches:
+      - '**'
+  create:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  copilot-requests: write
+
+jobs:
+  code-review:
+    if: github.event_name != 'create' || github.event.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Install GitHub Copilot CLI
+        run: npm install --global @github/copilot@1.0.120
+
+      - name: Run regression code review
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        shell: bash
+        run: |
+          set -o pipefail
+
+          if [[ "$EVENT_NAME" == "push" \
+            && -n "$BEFORE_SHA" \
+            && "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]]; then
+            REVIEW_BASE="$BEFORE_SHA"
+          else
+            REVIEW_BASE="origin/$DEFAULT_BRANCH"
+          fi
+
+          prompt="Use the Regression Code Reviewer agent to review the code changes from $REVIEW_BASE to $GITHUB_SHA. Inspect the diff and relevant surrounding code. This is a review-only run: do not modify files. Report only actionable regressions, with severity, file path, line number, impact, and a concise suggested fix. If no actionable findings exist, say so. Put the complete review in your final response."
+
+          copilot -p "$prompt" \
+            --agent=regression-code-reviewer \
+            --allow-tool='shell(git:*)' \
+            --no-ask-user \
+            -s | tee -a "$GITHUB_STEP_SUMMARY"
